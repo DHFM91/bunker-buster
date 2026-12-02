@@ -1021,7 +1021,7 @@ function endRun() {
 // (Older single-mission entries stored won as 1/0, which reads the same: 1 level or KIA.)
 const LB_URL = "https://dhf-leaderboards.dhfm91.workers.dev/v1/bunker-buster"; // shared leaderboard service (Cloudflare Worker): GET = top 10, POST = submit one score
 const LB_SIZE = 10;
-let board = [], lbOnline = false, lastResult = null, justAdded = null;
+let board = [], lbOnline = false, lbTooSoon = false, lastResult = null, justAdded = null; // lbTooSoon: score turned away, too soon after the last one
 const resultsEl=document.querySelector("#results"), entryEl=document.querySelector("#entry"),
   initialsEl=document.querySelector("#initials"), boardEl=document.querySelector("#board");
 function cleanBoard(list) {
@@ -1042,7 +1042,7 @@ async function fetchBoard() {
   // The bin host sometimes tacks a web page onto the end of the reply, so read only the JSON part.
   try {
     const text=await (await lbRequest({})).text(), cut=text.indexOf("<");
-    board=cleanBoard(JSON.parse(cut<0?text:text.slice(0,cut))); lbOnline=true;
+    board=cleanBoard(JSON.parse(cut<0?text:text.slice(0,cut))); lbOnline=true; lbTooSoon=false;
   }
   catch { lbOnline=false; }
 }
@@ -1055,7 +1055,7 @@ function renderBoard() {
     rows.push(`<li${mine?' class="mine"':""}><span>${String(i+1).padStart(2," ")}.</span><b>${r?r[0]:"---"}</b>`+
       `<em>${r?(r[3]?r[3]+" LVL · "+fmtTime(r[2]):"KIA"):""}</em><strong>${r?r[1].toLocaleString():""}</strong></li>`);
   }
-  boardEl.innerHTML=`<div class="eyebrow">GLOBAL TOP ${LB_SIZE}${lbOnline?"":" · offline, showing last known"}</div><ol>${rows.join("")}</ol>`;
+  boardEl.innerHTML=`<div class="eyebrow">GLOBAL TOP ${LB_SIZE}${!lbOnline?" · offline, showing last known":lbTooSoon?" · score not saved, too soon after your last one":""}</div><ol>${rows.join("")}</ol>`;
   boardEl.hidden=false;
 }
 async function showResults(r,final) {
@@ -1084,12 +1084,13 @@ async function submitInitials() {
   if (!name) { initialsEl.focus(); return; }
   entryEl.hidden=true;
   const entry=[name,campaign.total,Math.round(campaign.time*100)/100,campaign.cleared];
+  const before=board; lbTooSoon=false;
   board=cleanBoard(board.concat([entry])); justAdded=entry;   // shown right away; replaced by the saved top 10 below
   try {
     const text=await (await lbRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(entry)})).text(), cut=text.indexOf("<");
     board=cleanBoard(JSON.parse(cut<0?text:text.slice(0,cut))); lbOnline=true;
   }
-  catch { lbOnline=false; }
+  catch (e) { if (String(e && e.message)==="429") { lbTooSoon=true; board=before; justAdded=null; } else lbOnline=false; }
   renderBoard();
 }
 document.querySelector("#entry-save").addEventListener("click",submitInitials);
