@@ -1027,7 +1027,7 @@ const resultsEl=document.querySelector("#results"), entryEl=document.querySelect
 function cleanBoard(list) {
   if (!Array.isArray(list)) return [];
   return list.filter(r=>Array.isArray(r) && typeof r[0]==="string" && Number.isFinite(r[1]))
-    .map(r=>[r[0].toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3)||"???",Math.max(0,Math.round(r[1])),+r[2]||0,Math.max(0,Math.min(999,Math.round(+r[3]||0)))])
+    .map(r=>[r[0].toUpperCase().replace(/[^A-Z0-9*]/g,"").slice(0,3)||"???",Math.max(0,Math.round(r[1])),+r[2]||0,Math.max(0,Math.min(999,Math.round(+r[3]||0)))])
     .sort((a,b)=>b[1]-a[1]).slice(0,LB_SIZE);
 }
 async function lbRequest(opts) {
