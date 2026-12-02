@@ -1019,7 +1019,7 @@ function endRun() {
 // ===== Global leaderboard (shared JSON bin, same setup as the other games) =====
 // Entries: [initials, run total, seconds played, levels cleared]. Ranked by score.
 // (Older single-mission entries stored won as 1/0, which reads the same: 1 level or KIA.)
-const LB_URL = "https://json.extendsclass.com/bin/26db85ce0e56";
+const LB_URL = "https://dhf-leaderboards.dhfm91.workers.dev/v1/bunker-buster"; // shared leaderboard service (Cloudflare Worker): GET = top 10, POST = submit one score
 const LB_SIZE = 10;
 let board = [], lbOnline = false, lastResult = null, justAdded = null;
 const resultsEl=document.querySelector("#results"), entryEl=document.querySelector("#entry"),
@@ -1084,12 +1084,12 @@ async function submitInitials() {
   if (!name) { initialsEl.focus(); return; }
   entryEl.hidden=true;
   const entry=[name,campaign.total,Math.round(campaign.time*100)/100,campaign.cleared];
-  await fetchBoard();                       // merge with the freshest list right before writing
-  board=cleanBoard(board.concat([entry])); justAdded=entry;
-  if (lbOnline) {
-    try { await lbRequest({method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(board)}); }
-    catch { lbOnline=false; }
+  board=cleanBoard(board.concat([entry])); justAdded=entry;   // shown right away; replaced by the saved top 10 below
+  try {
+    const text=await (await lbRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(entry)})).text(), cut=text.indexOf("<");
+    board=cleanBoard(JSON.parse(cut<0?text:text.slice(0,cut))); lbOnline=true;
   }
+  catch { lbOnline=false; }
   renderBoard();
 }
 document.querySelector("#entry-save").addEventListener("click",submitInitials);
