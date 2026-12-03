@@ -1,7 +1,7 @@
 "use strict";
 
 // Bump on every public build; index.html's script tag carries the same ?v= so browsers drop stale copies.
-const VERSION = "v23";
+const VERSION = "v24";
 const screen = document.querySelector("#screen");
 const ctx = screen.getContext("2d");
 // Phones: the render buffer keeps a fixed height and matches the view's shape, so wide screens see more.
@@ -1022,6 +1022,9 @@ function endRun() {
 const LB_URL = "https://dhf-leaderboards.dhfm91.workers.dev/v1/bunker-buster"; // shared leaderboard service (Cloudflare Worker): GET = top 10, POST = submit one score
 const LB_SIZE = 10;
 let board = [], lbOnline = false, lbTooSoon = false, lastResult = null, justAdded = null; // lbTooSoon: score turned away, too soon after the last one
+// Blocked initials: refused at entry so the player can pick something else. Same list in every game and on the server.
+const BLOCKED_INITIALS = new Set(("ASS AZZ BCH CNT COK CLT CUM DCK DIC DIK DIX FAG FAP FCK FGT FKN FKU FUC FUK FUQ FUX GAY HOE JAP JIZ JZZ " +
+  "KKK KNT KYK KYS NGA NGR NIG NIP NZI PNS POS SEX SHT SUK SUX TIT TTS VAG WOP WTF XXX").split(" "));
 const resultsEl=document.querySelector("#results"), entryEl=document.querySelector("#entry"),
   initialsEl=document.querySelector("#initials"), boardEl=document.querySelector("#board");
 function cleanBoard(list) {
@@ -1074,14 +1077,23 @@ async function showResults(r,final) {
   if (lastResult!==r) return;
   renderBoard();
   if (final && qualifies(campaign.total)) {
-    entryEl.hidden=false; initialsEl.value=""; 
+    entryEl.hidden=false; flagEl.hidden=true; initialsEl.value=""; 
     if (!touchDevice) initialsEl.focus();
   }
+}
+const flagEl=document.createElement("span");
+flagEl.textContent="Flagged as potentially inappropriate"; flagEl.hidden=true; flagEl.style.cssText="color:#ff8a5c";
+entryEl.appendChild(flagEl);
+function flagInitials() {   // refused as inappropriate: back to initials entry, letters kept, cursor after the last one
+  entryEl.hidden=false; flagEl.hidden=false;
+  if (!touchDevice) { initialsEl.focus(); initialsEl.setSelectionRange(initialsEl.value.length,initialsEl.value.length); }
 }
 async function submitInitials() {
   const r=lastResult; if (!r || entryEl.hidden) return;
   const name=initialsEl.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3);
   if (!name) { initialsEl.focus(); return; }
+  if (BLOCKED_INITIALS.has(name)) { flagInitials(); return; }
+  flagEl.hidden=true;
   entryEl.hidden=true;
   const entry=[name,campaign.total,Math.round(campaign.time*100)/100,campaign.cleared];
   const before=board; lbTooSoon=false;
@@ -1090,13 +1102,16 @@ async function submitInitials() {
     const text=await (await lbRequest({method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(entry)})).text(), cut=text.indexOf("<");
     board=cleanBoard(JSON.parse(cut<0?text:text.slice(0,cut))); lbOnline=true;
   }
-  catch (e) { if (String(e && e.message)==="429") { lbTooSoon=true; board=before; justAdded=null; } else lbOnline=false; }
+  catch (e) {
+    if (String(e && e.message)==="422") { board=before; justAdded=null; renderBoard(); initialsEl.value=name; flagInitials(); return; }
+    if (String(e && e.message)==="429") { lbTooSoon=true; board=before; justAdded=null; } else lbOnline=false;
+  }
   renderBoard();
 }
 document.querySelector("#entry-save").addEventListener("click",submitInitials);
 document.querySelector("#endrun").addEventListener("click",endRun);
 initialsEl.addEventListener("keydown",e=>{ e.stopPropagation(); if (e.key==="Enter") submitInitials(); });
-initialsEl.addEventListener("input",()=>{ initialsEl.value=initialsEl.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3); });
+initialsEl.addEventListener("input",()=>{ flagEl.hidden=true; initialsEl.value=initialsEl.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,3); });
 
 function update(dt,clock) {
   run.time+=dt;
